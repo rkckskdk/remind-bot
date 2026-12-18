@@ -2,7 +2,13 @@ name: 내일 수업 리마인드 알림
 
 on:
   schedule:
-    - cron: "0 7 * * *"   # 매일 16:00 KST (UTC 07:00). GitHub 사정으로 몇 분~수십 분 늦게 시작될 수 있음
+    # GitHub 예약 실행은 늦거나 빠질 때가 있어서 여러 번 걸어 둠 (UTC 기준, KST = UTC+9)
+    # 먼저 시작된 실행이 오늘 알림을 맡고, 나머지는 대기하다가 할 일이 없으면 바로 끝남
+    - cron: "3 7 * * *"    # 16:03 KST
+    - cron: "33 7 * * *"   # 16:33 KST
+    - cron: "11 8 * * *"   # 17:11 KST
+    - cron: "17 9 * * *"   # 18:17 KST
+    - cron: "23 10 * * *"  # 19:23 KST
   workflow_dispatch:
     inputs:
       mode:
