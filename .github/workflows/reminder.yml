@@ -1,0 +1,53 @@
+name: 내일 수업 리마인드 알림
+
+on:
+  schedule:
+    - cron: "0 7 * * *"   # 매일 16:00 KST (UTC 07:00). GitHub 사정으로 몇 분~수십 분 늦게 시작될 수 있음
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "run = 실제 실행 / dry = 오늘 계획만 보기 / test = 알림 1개 바로 보내기"
+        required: true
+        default: dry
+        type: choice
+        options: [dry, test, run]
+
+permissions:
+  contents: read
+  actions: write   # 60일 비활성 자동 꺼짐 방지용
+
+concurrency:
+  group: reminder
+  cancel-in-progress: false
+
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install --quiet google-auth requests
+
+      # 저장소에 활동이 60일 없으면 GitHub가 예약 실행을 꺼버려서, 매번 다시 켜 둠
+      - name: Keep schedule alive
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/reminder.yml/enable"
+
+      - name: Run reminder
+        env:
+          MODE: ${{ inputs.mode || 'run' }}
+          GOOGLE_SA_JSON: ${{ secrets.GOOGLE_SA_JSON }}
+          SPREADSHEET_ID: ${{ secrets.SPREADSHEET_ID }}
+          CALENDAR_IDS: ${{ secrets.CALENDAR_IDS }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          NTFY_SERVER: ${{ secrets.NTFY_SERVER }}
+          NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
+        run: python reminder.py
