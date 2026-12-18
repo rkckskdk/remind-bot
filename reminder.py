@@ -168,20 +168,22 @@ def choose_times(now, busy):
 
 
 # ---------- ntfy ----------
-def notify(n, total, row):
+def notify(n, row, next_time=None):
     server = (os.environ.get("NTFY_SERVER") or "https://ntfy.sh").rstrip("/")
     sid = os.environ["SPREADSHEET_ID"]
     url = f"https://docs.google.com/spreadsheets/d/{sid}/edit#gid={SHEET_GID}"
     if row:
         url += f"&range={CHECK_COL}{row}"
+    if next_time:
+        msg = f"{n+1}차 알림은 {next_time:%H:%M}에 진행할 예정입니다."
+    else:
+        msg = "마지막 알림입니다."
     payload = {
         "topic": os.environ["NTFY_TOPIC"],
-        "title": f"[{n}차/{total}] 내일 수업 리마인드 보내세요",
-        "message": "아직 체크 안 됐어요. 고객님들께 내일 수업 리마인드 보내고 시트에 체크해 주세요.\n(체크하면 남은 알림은 자동 취소)",
-        "priority": 4 if n < total else 5,
-        "tags": ["bell"],
+        "title": f"[{n}차] 수업 리마인드",
+        "message": msg,
+        "priority": 4 if next_time else 5,
         "click": url,
-        "actions": [{"action": "view", "label": "시트 열기", "url": url}],
     }
     headers = {}
     if os.environ.get("NTFY_TOKEN"):
@@ -199,7 +201,7 @@ def main():
     if mode == "test":
         checked, row = is_checked(s, now)
         log(f"오늘 체크 여부: {checked}")
-        notify(1, 4, row)
+        notify(1, row, datetime.now(TZ) + timedelta(minutes=30))
         log("테스트 알림 보냄")
         return
 
@@ -244,7 +246,7 @@ def main():
         if checked:
             log(f"{i}차 직전 체크 확인 — 남은 알림 취소")
             return
-        notify(i, total, row)
+        notify(i, row, times[i] if i < total else None)
         log(f"{i}차 알림 보냄")
     log("오늘 알림 끝")
 
