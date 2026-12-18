@@ -12,6 +12,7 @@
   GOOGLE_SA_JSON   서비스 계정 키(JSON 전체)
   SPREADSHEET_ID   스프레드시트 ID
   CALENDAR_IDS     확인할 캘린더 ID(쉼표로 여러 개). 보통 내 Gmail 주소
+  CLASS_KEYWORDS   (선택) 수업으로 볼 제목 단어, 쉼표 구분. 기본 "수업"
   NTFY_TOPIC       ntfy 토픽 이름(남이 못 맞히게 길고 랜덤하게)
 선택:
   NTFY_SERVER      기본 https://ntfy.sh
@@ -47,7 +48,7 @@ BUFFER_MIN = 0           # 수업 앞뒤 여유(분)
 
 SCOPES = [
     "https://www.googleapis.com/auth/spreadsheets.readonly",
-    "https://www.googleapis.com/auth/calendar.freebusy",
+    "https://www.googleapis.com/auth/calendar.events.readonly",
 ]
 
 
@@ -90,22 +91,30 @@ def is_checked(s, now):
 
 # ---------- 캘린더 ----------
 def get_busy(s, start, end):
+    """제목에 CLASS_KEYWORDS(기본: 수업)가 들어간 일정만 '수업 시간'으로 봄"""
     ids = [c.strip() for c in os.environ["CALENDAR_IDS"].split(",") if c.strip()]
-    body = {
-        "timeMin": start.isoformat(),
-        "timeMax": end.isoformat(),
-        "timeZone": "Asia/Seoul",
-        "items": [{"id": i} for i in ids],
-    }
-    r = s.post("https://www.googleapis.com/calendar/v3/freeBusy", json=body)
-    r.raise_for_status()
+    keywords = [k.strip() for k in (os.environ.get("CLASS_KEYWORDS") or "수업").split(",") if k.strip()]
     busy = []
-    for cid, cal in r.json().get("calendars", {}).items():
-        if cal.get("errors"):
-            raise RuntimeError(f"캘린더를 못 읽음({cid}): {cal['errors']} — 서비스 계정에 캘린더 공유했는지 확인")
-        for b in cal.get("busy", []):
-            busy.append((datetime.fromisoformat(b["start"].replace("Z", "+00:00")),
-                         datetime.fromisoformat(b["end"].replace("Z", "+00:00"))))
+    for cid in ids:
+        r = s.get(
+            f"https://www.googleapis.com/calendar/v3/calendars/{requests.utils.quote(cid)}/events",
+            params={"timeMin": start.isoformat(), "timeMax": end.isoformat(),
+                    "singleEvents": "true", "orderBy": "startTime", "maxResults": 250},
+        )
+        if r.status_code in (403, 404):
+            raise RuntimeError(f"캘린더를 못 읽음({cid}) — 서비스 계정에 '모든 일정 세부정보 보기'로 공유했는지 확인")
+        r.raise_for_status()
+        for ev in r.json().get("items", []):
+            st, en = ev.get("start", {}), ev.get("end", {})
+            if "dateTime" not in st:   # 종일 일정 제외
+                continue
+            if ev.get("status") == "cancelled":
+                continue
+            title = ev.get("summary", "")
+            if not any(k in title for k in keywords):
+                continue
+            busy.append((datetime.fromisoformat(st["dateTime"].replace("Z", "+00:00")),
+                         datetime.fromisoformat(en["dateTime"].replace("Z", "+00:00"))))
     return busy
 
 
