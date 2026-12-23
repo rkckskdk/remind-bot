@@ -192,6 +192,22 @@ def notify(n, row, next_time=None):
     r.raise_for_status()
 
 
+def notify_done():
+    server = (os.environ.get("NTFY_SERVER") or "https://ntfy.sh").rstrip("/")
+    payload = {
+        "topic": os.environ["NTFY_TOPIC"],
+        "title": "수업 리마인드 완료",
+        "message": "오늘 리마인드 완료하였습니다.",
+        "priority": 3,
+        "tags": ["white_check_mark"],
+    }
+    headers = {}
+    if os.environ.get("NTFY_TOKEN"):
+        headers["Authorization"] = f"Bearer {os.environ['NTFY_TOKEN']}"
+    r = requests.post(server, data=json.dumps(payload).encode("utf-8"), headers=headers, timeout=30)
+    r.raise_for_status()
+
+
 # ---------- 메인 ----------
 def main():
     mode = os.environ.get("MODE", "run").strip() or "run"
@@ -225,7 +241,8 @@ def main():
 
     checked, _ = is_checked(s, plan_base)
     if checked:
-        log("이미 체크됨 — 오늘 알림 없음")
+        notify_done()
+        log("이미 체크됨 — 완료 알림 보내고 종료")
         return
 
     end = plan_base.replace(hour=END_HOUR, minute=0, second=0, microsecond=0)
@@ -248,7 +265,8 @@ def main():
         s = session()  # 토큰 만료 대비 새로 만들기
         checked, row = is_checked(s, datetime.now(TZ))
         if checked:
-            log(f"{i}차 직전 체크 확인 — 남은 알림 취소")
+            notify_done()
+            log(f"{i}차 직전 체크 확인 — 완료 알림 보내고 남은 알림 취소")
             return
         notify(i, row, times[i] if i < total else None)
         log(f"{i}차 알림 보냄")
