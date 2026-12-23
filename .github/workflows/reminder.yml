@@ -1,14 +1,7 @@
 name: 내일 수업 리마인드 알림
 
 on:
-  schedule:
-    # GitHub 예약 실행은 늦거나 빠질 때가 있어서 여러 번 걸어 둠 (UTC 기준, KST = UTC+9)
-    # 먼저 시작된 실행이 오늘 알림을 맡고, 나머지는 대기하다가 할 일이 없으면 바로 끝남
-    - cron: "3 7 * * *"    # 16:03 KST
-    - cron: "33 7 * * *"   # 16:33 KST
-    - cron: "11 8 * * *"   # 17:11 KST
-    - cron: "17 9 * * *"   # 18:17 KST
-    - cron: "23 10 * * *"  # 19:23 KST
+  # 매일 16:00 KST에 cron-job.org가 GitHub API로 이 워크플로를 실행시킴 (mode=run)
   workflow_dispatch:
     inputs:
       mode:
@@ -20,7 +13,6 @@ on:
 
 permissions:
   contents: read
-  actions: write   # 60일 비활성 자동 꺼짐 방지용
 
 concurrency:
   group: reminder
@@ -38,14 +30,6 @@ jobs:
           python-version: "3.12"
 
       - run: pip install --quiet google-auth requests
-
-      # 저장소에 활동이 60일 없으면 GitHub가 예약 실행을 꺼버려서, 매번 다시 켜 둠
-      - name: Keep schedule alive
-        if: github.event_name == 'schedule'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/reminder.yml/enable"
 
       - name: Run reminder
         env:
