@@ -209,9 +209,13 @@ def main():
     if mode == "dry" and now.hour < PLAN_HOUR:
         plan_base = now.replace(hour=PLAN_HOUR, minute=0, second=0, microsecond=0)
     elif mode == "run" and now.hour < PLAN_HOUR:
-        # 혹시 일찍 시작되면 16시까지 대기
-        wait = (now.replace(hour=PLAN_HOUR, minute=0, second=0, microsecond=0) - now).total_seconds()
-        log(f"16시까지 {int(wait)}초 대기")
+        start_at = now.replace(hour=PLAN_HOUR, minute=0, second=0, microsecond=0)
+        wait = (start_at - now).total_seconds()
+        if wait > 20 * 60:
+            # 예약 실행이 엉뚱한 시간(새벽 등)에 시작된 경우: 기다리지 않고 종료
+            log(f"아직 {PLAN_HOUR}시 전({now:%H:%M}) — 종료")
+            return
+        log(f"{PLAN_HOUR}시까지 {int(wait)}초 대기")
         time.sleep(max(0, wait))
         plan_base = datetime.now(TZ)
 
